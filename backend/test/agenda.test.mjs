@@ -161,7 +161,7 @@ test("Fluxo do piloto com sessões concorrentes e isolamento por organização",
   assert.equal(revised[1].time, "08:00");
   const moved = new Date(revised[1].date + "T12:00:00Z");
   moved.setUTCDate(moved.getUTCDate() + 1);
-  await manager("PATCH", "/occurrences/" + revised[1].id, {
+  const displaced = await manager("PATCH", "/occurrences/" + revised[1].id, {
     version: revised[1].version,
     date: moved.toISOString().slice(0, 10),
     time: "09:00",
@@ -169,6 +169,15 @@ test("Fluxo do piloto com sessões concorrentes e isolamento por organização",
   assert.ok(
     !(await manager("GET", period)).some((x) => x.date === revised[1].date),
   );
+  await manager("PATCH", "/occurrences/" + revised[2].id, {
+    date: revised[1].date, version: revised[2].version,
+  }, 409);
+  const returned = await manager("PATCH", "/occurrences/" + displaced.id, {
+    date: revised[1].date, version: displaced.version,
+  });
+  assert.equal(returned.id, revised[1].id);
+  assert.equal(returned.date, revised[1].date);
+  assert.equal((await manager("GET", period)).length, revised.length);
   await manager(
     "DELETE",
     "/occurrences/" + revised[2].id,

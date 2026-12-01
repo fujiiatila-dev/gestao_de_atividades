@@ -47,6 +47,8 @@ async function materialize(
     (CASE WHEN cardinality(r.weekdays)=0 THEN least($3::date,r.start_date) ELSE $3::date END)::timestamp,interval '1 day') d
     WHERE r.org=$1 AND r.active AND ($4::uuid IS NULL OR r.id=$4) AND
     (cardinality(r.weekdays)=0 OR extract(dow FROM d)::int=ANY(r.weekdays))
+    AND NOT EXISTS (SELECT 1 FROM occurrences reserved
+      WHERE reserved.routine_id=r.id AND reserved.original_date=d::date)
     ON CONFLICT(routine_id,date) DO UPDATE SET title=excluded.title,instruction=excluded.instruction,
     sector_id=excluded.sector_id,assignee_id=excluded.assignee_id,time=excluded.time,cancelled=false,version=occurrences.version+1
     WHERE occurrences.cancelled AND NOT occurrences.overridden AND NOT occurrences.executed`,
@@ -209,6 +211,7 @@ agenda.get('/occurrences', async (req, res) => {
 agenda.get('/occurrences/:id/history', async (req, res) => {
   const id = z.uuid().parse(req.params.id);
   const result = await transaction(async (db) => {
+    await lockOrganization(db, req.user.org);
     await visible(db, req.user, id, true);
     return (
       await db.query(
@@ -281,14 +284,16 @@ agenda
       }
       if (b.date && b.date !== row.date) {
         await materialize(db, req.user.org, b.date, b.date, row.routineId);
-        await db.query('UPDATE occurrences SET date=$2 WHERE id=$1', [
-          id,
-          b.date,
-        ]);
+        const reserved = await db.query(
+          'SELECT 1 FROM occurrences WHERE routine_id=$1 AND original_date=$2 AND id<>$3',
+          [row.routineId, b.date, id],
+        );
+        if (reserved.rowCount)
+          throw new Fault(409, 'A data original está reservada para outra ocorrência');
         await db.query(
-          `INSERT INTO occurrences(org,routine_id,date,title,instruction,sector_id,assignee_id,time,cancelled,overridden)
-        SELECT org,routine_id,$2,title,instruction,sector_id,assignee_id,time,true,true FROM occurrences WHERE id=$1`,
-          [id, row.date],
+          `UPDATE occurrences SET original_date=CASE WHEN original_date=$2 THEN NULL
+            ELSE coalesce(original_date,date) END, date=$2 WHERE id=$1`,
+          [id, b.date],
         );
       }
       await db.query(
