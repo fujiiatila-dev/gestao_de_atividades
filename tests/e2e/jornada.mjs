@@ -14,6 +14,7 @@ const updated = [];
 const title = 'Conferência ' + randomUUID().slice(0,8);
 async function signIn(context,email) {
   const page = await context.newPage();
+  page.on('pageerror',error=>console.error('Erro na página:',error.message));
   await page.goto('/');
   await page.getByLabel('E-mail').fill(email);
   await page.locator('input[name=password]').fill(password);
@@ -49,6 +50,8 @@ try {
   await form.getByRole('button',{name:'Salvar'}).click();
   await dashboard.getByRole('heading',{name:title}).waitFor();
   await dashboard.getByRole('link',{name:'Calendário'}).click();
+  console.log('Navegação da gestão:',new URL(dashboard.url()).hash);
+  await dashboard.getByRole('heading',{name:'Calendário mensal'}).waitFor();
   await phone.reload();
   await phone.locator('a.day').first().waitFor();
   await phone.screenshot({path:'test-results/calendario-mobile.png',fullPage:true});
