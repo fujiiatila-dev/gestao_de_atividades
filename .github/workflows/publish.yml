@@ -1,0 +1,49 @@
+name: Publicar piloto
+on:
+  workflow_run:
+    workflows: ["CI"]
+    branches: [main]
+    types: [completed]
+permissions:
+  contents: read
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency: deploy-agenda-production
+    permissions:
+      contents: read
+      packages: write
+    env:
+      RELEASE: ${{ github.event.workflow_run.head_sha }}
+      IMAGE_BASE: ghcr.io/${{ github.repository }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Publicar imagens do commit validado
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build -t "$IMAGE_BASE/api:$RELEASE" ./backend
+          docker build -t "$IMAGE_BASE/frontend:$RELEASE" ./frontend
+          docker push "$IMAGE_BASE/api:$RELEASE"
+          docker push "$IMAGE_BASE/frontend:$RELEASE"
+      - name: Atualizar projeto dedicado e verificar saúde
+        env:
+          PRIVATE_KEY: ${{ secrets.DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          remote="$DEPLOY_USER@$DEPLOY_HOST"
+          ssh "$remote" 'mkdir -p /opt/agenda-operacional/deploy'
+          scp compose.yaml compose.production.yaml "$remote:/opt/agenda-operacional/"
+          scp deploy/Caddyfile "$remote:/opt/agenda-operacional/deploy/"
+          ssh "$remote" "cd /opt/agenda-operacional && export IMAGE_BASE='$IMAGE_BASE' IMAGE_TAG='$RELEASE' && docker compose -f compose.yaml -f compose.production.yaml pull && docker compose -f compose.yaml -f compose.production.yaml up -d --no-build --wait"

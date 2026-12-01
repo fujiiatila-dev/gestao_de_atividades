@@ -1,0 +1,35 @@
+name: CI
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: agenda
+          POSTGRES_DB: agenda
+          POSTGRES_PASSWORD: local-ci-agenda
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://agenda:local-ci-agenda@localhost:5432/agenda
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - run: npm ci && npm run lint && npm run build && npm run migrate && npm test
+        working-directory: backend
+      - run: npm ci && npm run lint && npm test && npm run build
+        working-directory: frontend
+      - run: cp .env.example .env && docker compose up -d --build --wait
+      - run: curl --fail http://127.0.0.1:4310/api/health
+      - run: docker compose down -v
+        if: always()
