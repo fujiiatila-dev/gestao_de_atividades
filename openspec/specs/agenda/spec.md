@@ -1,7 +1,7 @@
 # agenda Specification
 
 ## Purpose
-TBD - created by archiving change agenda-operacional. Update Purpose after archive.
+Programar e acompanhar rotinas por setor e responsável. Garantir acesso restrito e histórico consistente das ocorrências do piloto.
 
 ## Requirements
 
