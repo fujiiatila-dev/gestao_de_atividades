@@ -31,5 +31,14 @@ jobs:
         working-directory: frontend
       - run: cp .env.example .env && docker compose up -d --build --wait
       - run: curl --fail http://127.0.0.1:4310/api/health
+      - name: Preparar demonstração no banco efêmero
+        env:
+          DEMO_PASSWORD: Exemplo-Agenda-Local
+        run: docker compose run --rm -e DEMO_PASSWORD api npm run seed
+      - name: Homologar calendário e execução no navegador
+        working-directory: tests/e2e
+        env:
+          DEMO_PASSWORD: Exemplo-Agenda-Local
+        run: npm ci && npx playwright install --with-deps chromium && npm test
       - run: docker compose down -v
         if: always()

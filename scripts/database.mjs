@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
-import { rename, rm } from 'node:fs/promises';
+import { link, rm } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { randomUUID } from 'node:crypto';
 
@@ -23,7 +23,7 @@ if (action === 'backup') {
   const dump = db('exec pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"',[],['ignore','pipe','inherit']);
   try {
     await Promise.all([completed(dump),pipeline(dump.stdout,createWriteStream(temporary,{flags:'wx',mode:0o600}))]);
-    await rename(temporary,file);
+    await link(temporary,file);
   } finally { await rm(temporary,{force:true}); }
 } else {
   if (!existsSync(file)) throw Error('Backup ausente.');
