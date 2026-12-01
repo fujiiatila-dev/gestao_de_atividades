@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {mkdir} from 'node:fs/promises';
 import {chromium} from 'playwright';
 
 const baseURL = process.env.AGENDA_URL || 'http://127.0.0.1:4310';
@@ -27,6 +28,7 @@ async function signIn(context,email) {
   return page;
 }
 try {
+  await mkdir('test-results',{recursive:true});
   const dashboard = await signIn(manager,'gestora@agenda.test');
   const phone = await signIn(mobile,'ana@agenda.test');
   const date = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -48,6 +50,9 @@ try {
   await dashboard.getByRole('heading',{name:title}).waitFor();
   await dashboard.getByRole('link',{name:'Calendário'}).click();
   await phone.reload();
+  await phone.locator('a.day').first().waitFor();
+  await phone.screenshot({path:'test-results/calendario-mobile.png',fullPage:true});
+  await dashboard.screenshot({path:'test-results/calendario-desktop.png',fullPage:true});
   assert(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Calendário ultrapassa largura móvel');
   for(const page of [dashboard,phone]){
     await page.locator('a.day[href="#day/'+date+'"]').click();
@@ -63,6 +68,7 @@ try {
   const start=Date.now();
   await dashboard.locator('article').filter({hasText:title}).getByText(reason).waitFor({timeout:60000});
   console.log('Atualização automática em '+((Date.now()-start)/1000).toFixed(1)+' s');
+  await phone.screenshot({path:'test-results/quadro-mobile.png',fullPage:true});
   await card.getByRole('button',{name:'Concluir'}).click();
   await phone.locator('.lane').filter({has:phone.getByRole('heading',{name:/Concluída/})}).getByRole('heading',{name:title}).waitFor();
   await dashboard.locator('article').filter({hasText:title}).getByText('Histórico').click();
@@ -71,6 +77,17 @@ try {
   await dialog.getByText('Pendente → Com impedimento').waitFor();
   await dialog.getByText(reason).waitFor();
   assert.equal(await dialog.getByText(/Ana ·/).count(),2);
+  await dialog.getByRole('button',{name:'Fechar'}).click();
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  await dashboard.route('**/api/occurrences?*',async route=>{
+    await gate;
+    await route.continue();
+  });
+  try {
+    await dashboard.getByRole('button',{name:'Próximo período'}).click();
+    await dashboard.getByRole('heading',{name:title}).waitFor({state:'hidden'});
+  } finally {release();}
   console.log('Calendário, Kanban móvel, impedimento, conclusão e histórico aprovados.');
 } finally {
   try {
