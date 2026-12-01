@@ -1,0 +1,74 @@
+<section class="overview" aria-labelledby="overview-title">
+  <div class="overview-head">
+    <div>
+      @if(manager){<h2 id="overview-title">Desempenho da equipe</h2>}
+      @else{<h1 id="overview-title">Minhas tarefas</h1>}
+      <p>Ocorrências por data programada</p>
+    </div>
+    <a class="button" href="#day">Ver quadro diário</a>
+  </div>
+  <div class="overview-filters">
+    <label>De <input type="date" [(ngModel)]="start" (ngModelChange)="refresh()" /></label>
+    <label>Até <input type="date" [(ngModel)]="end" (ngModelChange)="refresh()" /></label>
+    @if(manager){
+    <label>Usuário
+      <select [(ngModel)]="assignee" (ngModelChange)="refresh()">
+        <option value="">Todos os usuários</option>
+        @for(user of users;track user.id){<option [value]="user.id">{{user.name}}</option>}
+      </select>
+    </label>
+    }
+  </div>
+  @if(usersError){<p class="error" role="alert">{{usersError}}</p>}
+  @if(rangeError || error){
+  <p class="error" role="alert">{{rangeError || error}}
+    @if(!rangeError){<button (click)="refresh()">Atualizar</button>}
+  </p>
+  }@else if(loading){
+  <p role="status">Carregando indicadores…</p>
+  }@else{
+  <dl class="overview-metrics" aria-label="Totais do período">
+    <div><dt>Programadas</dt><dd>{{total(counts)}}</dd></div>
+    @for(status of statuses;track status.key){
+    <div [class]="status.key"><dt>{{status.label}}</dt><dd>{{counts[status.key]}}</dd></div>
+    }
+  </dl>
+  <section class="overview-chart" aria-labelledby="overview-chart-title">
+    <h3 id="overview-chart-title">{{byMonth?'Por mês':'Por dia'}}</h3>
+    @if(timeline.length){
+    <ul class="overview-legend" aria-label="Status das tarefas">
+      @for(status of statuses;track status.key){<li [class]="status.key">{{status.label}}</li>}
+    </ul>
+    <div class="chart-rows">
+      @for(row of timeline;track row.label){
+      <div class="chart-row">
+        <span>{{row.label}}</span>
+        <div class="chart-bar" role="img" [attr.aria-label]="'Concluídas: '+row.counts.done+', pendentes: '+row.counts.pending+', impedidas: '+row.counts.blocked">
+          @for(status of statuses;track status.key){
+          <span [class]="status.key" [style.width.%]="row.counts[status.key]*100/maxBucket"></span>
+          }
+        </div>
+        <b>{{total(row.counts)}}</b>
+      </div>
+      }
+    </div>
+    }@else{<p>Nenhuma tarefa programada no período.</p>}
+  </section>
+  @if(manager && users.length){
+  <table class="summary-table" aria-label="Tarefas por usuário">
+    <thead><tr><th scope="col">Usuário</th>
+      @for(status of statuses;track status.key){<th scope="col">{{status.label}}</th>}
+    </tr></thead>
+    <tbody>
+      @for(person of users;track person.id){
+        @if(!assignee || person.id===assignee){
+        <tr><th scope="row">{{person.name}}</th>
+          @for(status of statuses;track status.key){<td [class]="status.key">{{byPerson.get(person.id)?.[status.key] ?? 0}}</td>}
+        </tr>
+        }
+      }
+    </tbody>
+  </table>
+  }
+  }
+</section>

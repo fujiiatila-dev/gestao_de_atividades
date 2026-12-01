@@ -106,6 +106,14 @@ test("Fluxo do piloto com sessões concorrentes e isolamento por organização",
   );
   await login(ana, "ana@test.local");
   await login(other, "bia@test.local");
+  const defaultHours = { start: "07:00", end: "19:00" };
+  const revisedHours = { start: "08:30", end: "17:30" };
+  assert.deepEqual(await ana("GET", "/work-hours"), defaultHours);
+  await ana("PUT", "/work-hours", revisedHours, 403);
+  await manager("PUT", "/work-hours", { start: "18:00", end: "08:00" }, 400);
+  assert.deepEqual(await manager("PUT", "/work-hours", revisedHours), revisedHours);
+  assert.deepEqual(await ana("GET", "/work-hours"), revisedHours);
+  assert.deepEqual(await outsider("GET", "/work-hours"), defaultHours);
   const future = new Date();
   future.setUTCFullYear(future.getUTCFullYear() + 1);
   future.setUTCMonth(0, 1);

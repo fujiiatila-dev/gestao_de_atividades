@@ -23,6 +23,10 @@ export interface Routine {
   active: boolean;
 }
 export type Status = 'pending' | 'blocked' | 'done';
+export interface WorkHours {
+  start: string;
+  end: string;
+}
 export interface Occurrence {
   id: string;
   routineId: string;
@@ -33,6 +37,7 @@ export interface Occurrence {
   sectorName: string;
   assigneeId: string;
   assigneeName: string;
+  assigneeIds: string[];
   time: string;
   status: Status;
   version: number;

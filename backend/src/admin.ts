@@ -11,6 +11,25 @@ import { manager, password, userFields } from './auth.js';
 export const admin = Router();
 admin.use(['/users', '/sectors'], manager);
 const name = z.string().trim().min(1).max(120);
+const workHour = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
+const workHours = z.object({ start: workHour, end: workHour });
+const workHoursFields = `to_char(work_start,'HH24:MI') AS "start", to_char(work_end,'HH24:MI') AS "end"`;
+admin.get('/work-hours', async (req, res) => {
+  const { rows } = await pool.query(
+    'SELECT ' + workHoursFields + ' FROM organizations WHERE id=$1',
+    [req.user.org],
+  );
+  res.json(rows[0]);
+});
+admin.put('/work-hours', manager, async (req, res) => {
+  const { start, end } = workHours.parse(req.body);
+  if (start >= end) throw new Fault(400, 'O fim do expediente deve ser após o início.');
+  const { rows } = await pool.query(
+    'UPDATE organizations SET work_start=$2, work_end=$3 WHERE id=$1 RETURNING ' + workHoursFields,
+    [req.user.org, start, end],
+  );
+  res.json(rows[0]);
+});
 admin.get('/users', async (req, res) =>
   res.json(
     (

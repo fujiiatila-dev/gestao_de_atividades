@@ -11,6 +11,7 @@ const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || un
 const manager = await browser.newContext({baseURL});
 const mobile = await browser.newContext({baseURL, viewport:{width:390,height:844}, isMobile:true, hasTouch:true, colorScheme:'dark'});
 const updated = [];
+let originalHours;
 const title = 'Conferência ' + randomUUID().slice(0,8);
 async function signIn(context,email) {
   const page = await context.newPage();
@@ -28,17 +29,30 @@ async function signIn(context,email) {
   await page.getByLabel('Senha temporária').fill(password);
   await page.getByLabel('Nova senha').fill(randomUUID());
   await page.getByRole('button',{name:'Salvar senha'}).click();
-  await page.getByRole('heading',{name:'Calendário mensal'}).waitFor();
   const user = await (await context.request.get('/api/auth/session')).json();
   updated.unshift(user.id);
+  const home = user.role==='manager' ? 'Pessoas' : 'Minhas tarefas';
+  await page.getByRole('heading',{name:home,exact:true}).waitFor();
   return page;
 }
 try {
   await mkdir('test-results',{recursive:true});
   const dashboard = await signIn(manager,'gestora@agenda.test');
   const phone = await signIn(mobile,'ana@agenda.test');
+  assert.equal(await phone.locator('.overview').getByRole('combobox').count(),0);
+  const summary = dashboard.getByRole('table',{name:'Tarefas por usuário'});
+  await summary.waitFor();
+  originalHours = await (await manager.request.get('/api/work-hours')).json();
+  await manager.request.put('/api/work-hours',{data:{start:'07:00',end:'19:00'}});
+  const desktopSize = dashboard.viewportSize();
+  await dashboard.setViewportSize({width:390,height:844});
+  assert(await dashboard.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Resumo de Pessoas ultrapassa largura móvel');
+  await dashboard.screenshot({path:'test-results/pessoas-mobile.png'});
+  await dashboard.setViewportSize(desktopSize);
+  await dashboard.screenshot({path:'test-results/pessoas-desktop.png'});
   const date = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+86400000));
   const day = new Date(date+'T12:00:00Z').getUTCDay();
+  await dashboard.getByRole('link',{name:'Calendário',exact:true}).click();
   await dashboard.getByRole('link',{name:/Nova rotina/}).click();
   const form=dashboard.getByRole('dialog');
   await form.getByLabel('Título').fill(title);
@@ -61,7 +75,24 @@ try {
   await form.getByRole('button',{name:'Salvar'}).click();
   const routine = dashboard.locator('article').filter({hasText:title});
   await routine.getByText(/Bia/).waitFor();
-  await dashboard.getByRole('link',{name:'Calendário'}).click();
+  await dashboard.getByRole('link',{name:'Pessoas',exact:true}).click();
+  await dashboard.getByLabel('Até',{exact:true}).fill(date);
+  await dashboard.getByLabel('De',{exact:true}).fill(date);
+  const userFilter = dashboard.locator('.overview').getByRole('combobox');
+  await userFilter.selectOption({label:'Bia'});
+  const biaId = await userFilter.inputValue();
+  const assigned = await (await manager.request.get('/api/occurrences?from='+date+'&to='+date+'&assigneeId='+biaId)).json();
+  assert(assigned.some(row=>row.title===title));
+  const bia = summary.getByRole('row').filter({has:dashboard.getByRole('rowheader',{name:'Bia',exact:true})});
+  await bia.waitFor();
+  const expected = ['done','pending','blocked'].map(status=>String(assigned.filter(task=>task.status===status).length));
+  assert.deepEqual(await bia.getByRole('cell').allTextContents(),expected);
+  assert.equal(await summary.getByRole('rowheader').count(),1);
+  await dashboard.getByRole('img',{name:/Concluídas:/}).waitFor();
+  await dashboard.screenshot({path:'test-results/analise-filtrada.png'});
+  await phone.getByLabel('Até',{exact:true}).fill(date);
+  await phone.getByLabel('De',{exact:true}).fill(date);
+  await phone.getByRole('img',{name:/Concluídas:/}).waitFor();
   await dashboard.goto('/#calendar/'+date);
   await dashboard.getByRole('heading',{name:'Calendário mensal'}).waitFor();
   await phone.goto('/#calendar/'+date);
@@ -69,10 +100,64 @@ try {
   await phone.screenshot({path:'test-results/calendario-mobile.png',fullPage:true});
   await dashboard.screenshot({path:'test-results/calendario-desktop.png',fullPage:true});
   assert(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Calendário ultrapassa largura móvel');
+  const calendarControls = dashboard.getByRole('complementary',{name:'Controles do calendário'});
+  await calendarControls.waitFor();
+  assert(await dashboard.getByRole('navigation',{name:'Navegação principal'}).isHidden());
+  const sectorFilter = dashboard.locator('.filters select').first();
+  await sectorFilter.selectOption({label:'Recepção'});
+  const sector = await sectorFilter.inputValue();
+  const weeklyTask = page => page.getByRole('link',{name:new RegExp(title)})
+    .and(page.locator('a[href="#day/'+date+'"]'));
+  await phone.getByRole('button',{name:'Abrir controles do calendário'}).click();
+  await phone.getByRole('complementary',{name:'Controles do calendário'}).waitFor();
+  await phone.getByRole('button',{name:'Voltar ao menu principal'}).click();
+  await phone.getByRole('navigation',{name:'Navegação principal'}).waitFor();
+  await phone.getByRole('link',{name:'Calendário',exact:true}).click();
+  await phone.getByRole('button',{name:'Abrir controles do calendário'}).click();
   for(const page of [dashboard,phone]){
-    await page.locator('a.day[href="#day/'+date+'"]').click();
-    await page.getByRole('heading',{name:title}).waitFor();
+    await page.getByRole('link',{name:'Semana',exact:true}).click();
+    await page.getByRole('heading',{name:'Calendário semanal'}).waitFor();
+    await weeklyTask(page).waitFor();
   }
+  assert.equal(await sectorFilter.inputValue(),sector);
+  const box = await dashboard.locator('.weekly-grid').boundingBox();
+  const location = dashboard.url();
+  await dashboard.getByRole('button',{name:'Voltar ao menu principal'}).click();
+  await dashboard.getByRole('navigation',{name:'Navegação principal'}).waitFor();
+  assert.equal(dashboard.url(),location);
+  assert.deepEqual(await dashboard.locator('.weekly-grid').boundingBox(),box);
+  assert(await dashboard.locator('.filters').isHidden());
+  await dashboard.getByRole('link',{name:'Calendário',exact:true}).click();
+  await calendarControls.waitFor();
+  assert.equal(await sectorFilter.inputValue(),sector);
+  assert(await phone.getByRole('complementary',{name:'Controles do calendário'}).isHidden());
+  await dashboard.getByRole('table',{name:'Tarefas da semana por horário'}).waitFor();
+  assert(await phone.locator('.weekly-grid').isHidden());
+  assert(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Semana ultrapassa largura móvel');
+  await calendarControls.getByRole('button',{name:'Configurar expediente'}).click();
+  await calendarControls.getByLabel('Início').fill('08:00');
+  await calendarControls.getByLabel('Fim').fill('16:30');
+  await calendarControls.getByRole('button',{name:'Salvar',exact:true}).click();
+  await dashboard.getByText('Expediente 08:00–16:30').waitFor();
+  assert.equal(await dashboard.getByRole('rowheader',{name:'07:00',exact:true}).count(),0);
+  await weeklyTask(dashboard).waitFor({state:'hidden'});
+  await dashboard.getByRole('button',{name:/Mostrar fora do expediente/}).click();
+  await weeklyTask(dashboard).waitFor();
+  assert.deepEqual(await (await mobile.request.get('/api/work-hours')).json(),{start:'08:00',end:'16:30'});
+  await dashboard.screenshot({path:'test-results/semana-desktop.png'});
+  await phone.screenshot({path:'test-results/semana-mobile.png',fullPage:true});
+  const followingWeek = new Date(date+'T12:00:00Z');
+  followingWeek.setUTCDate(followingWeek.getUTCDate()+7);
+  await dashboard.getByRole('button',{name:'Próximo período'}).click();
+  await dashboard.waitForURL(url=>url.hash==='#calendar/'+followingWeek.toISOString().slice(0,10)+'/week');
+  await dashboard.getByRole('button',{name:'Período anterior'}).click();
+  await dashboard.waitForURL(url=>url.hash==='#calendar/'+date+'/week');
+  await dashboard.getByRole('link',{name:'Mês',exact:true}).click();
+  await dashboard.getByRole('heading',{name:'Calendário mensal'}).waitFor();
+  assert.equal(await sectorFilter.inputValue(),sector);
+  await weeklyTask(phone).click();
+  await dashboard.locator('a.day[href="#day/'+date+'"]').click();
+  for(const page of [dashboard,phone]) await page.getByRole('heading',{name:title}).waitFor();
   assert(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Quadro ultrapassa largura móvel');
   const card = phone.locator('article').filter({hasText:title});
   await card.getByText('Registrar impedimento').click();
@@ -106,6 +191,7 @@ try {
   console.log('Calendário, Kanban móvel, impedimento, conclusão e histórico aprovados.');
 } finally {
   try {
+    if(originalHours) await manager.request.put('/api/work-hours',{data:originalHours});
     for(const id of updated){
       const response=await manager.request.post('/api/users/'+id+'/reset',{data:{password}});
       assert(response.ok(),'Falha ao restaurar acesso temporário da conta fictícia');

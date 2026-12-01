@@ -1,16 +1,48 @@
 <div class="heading">
-  <h1>{{view==='calendar'?'Calendário mensal':'Quadro diário'}}</h1>
-  @if(manager){<a class="primary button" href="#routines/new">+ Nova rotina</a>}
+  <h1>{{view==='day'?'Quadro diário':calendarMode==='week'?'Calendário semanal':'Calendário mensal'}}</h1>
+  @if(view==='calendar'){
+  <h2 class="calendar-period" aria-live="polite">{{periodLabel}}</h2>
+  }@else if(manager){<a class="primary button" href="#routines/new">+ Nova rotina</a>}
 </div>
-<div class="toolbar">
+@if(showCalendarControls){
+<aside id="calendar-controls" class="calendar-sidebar" [class.open]="drawerOpen" aria-label="Controles do calendário">
+  <button class="back-to-menu" type="button" aria-label="Voltar ao menu principal" (click)="returnToMenu.emit()">← Voltar</button>
+  <ng-container [ngTemplateOutlet]="controls" />
+  @if(manager){
+  <a class="primary button" href="#routines/new">+ Nova rotina</a>
+  @if(editingHours){
+  <form class="hours-editor" ngNativeValidate (ngSubmit)="saveWorkHours()">
+    <h3>Expediente</h3>
+    <label>Início <input type="time" name="start" [(ngModel)]="draftHours.start" required /></label>
+    <label>Fim <input type="time" name="end" [(ngModel)]="draftHours.end" required /></label>
+    <div class="actions">
+      <button class="primary" type="submit" [disabled]="savingHours">Salvar</button>
+      <button type="button" [disabled]="savingHours" (click)="editingHours=false">Cancelar</button>
+    </div>
+  </form>
+  }@else{
+  <button type="button" class="hours-settings-button" (click)="editWorkHours()">Configurar expediente</button>
+  }
+  @if(hoursNotice){<p role="status">{{hoursNotice}}</p>}
+  }
+  @if(hoursError){<p class="error" role="alert">{{hoursError}}</p>}
+</aside>
+}@else if(view==='day'){
+<div class="toolbar"><ng-container [ngTemplateOutlet]="controls" /></div>
+}
+<ng-template #controls>
   <div class="period">
-    <button aria-label="Período anterior" (click)="go(-1)">‹</button>
-    <h2>
-      {{format(date,view==='day'?{day:'numeric',month:'long'}:{month:'long',year:'numeric'})}}
-    </h2>
-    <button aria-label="Próximo período" (click)="go(1)">›</button
-    ><button (click)="navigate(today)">Hoje</button>
+    <button (click)="navigate(today)">Hoje</button>
+    <button class="period-arrow" aria-label="Período anterior" (click)="go(-1)">‹</button>
+    <button class="period-arrow" aria-label="Próximo período" (click)="go(1)">›</button>
+    @if(view==='day'){<h2 aria-live="polite">{{periodLabel}}</h2>}
   </div>
+  @if(view==='calendar'){
+  <nav class="calendar-views" aria-label="Visualização do calendário">
+    <a [href]="calendarHref('month')" [attr.aria-current]="calendarMode==='month'?'true':null">Mês</a>
+    <a [href]="calendarHref('week')" [attr.aria-current]="calendarMode==='week'?'true':null">Semana</a>
+  </nav>
+  }
   @if(manager){
   <div class="filters">
     <label
@@ -30,14 +62,14 @@
     >
   </div>
   }
-</div>
+</ng-template>
 @if(error){
 <p class="error" role="alert">
   {{error}} <button (click)="refresh()">Atualizar</button>
 </p>
 } @if(loading){
 <p role="status">Carregando ocorrências…</p>
-}@else if(view==='calendar'){
+}@else if(view==='calendar' && calendarMode==='month'){
 <div class="calendar">
   @for(w of weekdays;track w){<span class="week">{{w}}</span>}@for(d of
   grid;track d){<a
@@ -45,16 +77,77 @@
     [class.dim]="d.slice(0,7)!==date.slice(0,7)"
     [class.today]="d===today"
     [href]="'#day/'+d"
+    [attr.aria-current]="d===today?'date':null"
     [attr.aria-label]="format(d,{dateStyle:'full'})+' · '+(byDate.get(d)?.length||0)+' atividades'"
     ><span class="num">{{+d.slice(-2)}}</span>@for(o of
-    byDate.get(d)?.slice(0,2);track o.id){<span class="entry" [class]="o.status"
+    byDate.get(d)?.slice(0,3);track o.id){<span class="entry" [class]="o.status"
       ><b>{{o.time}}</b> {{o.title}}</span
-    >}@if((byDate.get(d)?.length||0)>2){<small class="more"
-      >+{{byDate.get(d)!.length-2}}</small
+    >}@if((byDate.get(d)?.length||0)>3){<small class="more"
+      >+{{byDate.get(d)!.length-3}}</small
     >}@if(byDate.get(d)?.length){<small class="mobile-count"
       >{{byDate.get(d)!.length}}</small
     >}</a
   >}
+</div>
+}@else if(view==='calendar'){
+<div class="week-window">
+  <p>Expediente {{workHours.start}}–{{workHours.end}}</p>
+  @if(outsideCount){
+  <button type="button" [attr.aria-pressed]="showOutsideHours" (click)="showOutsideHours=!showOutsideHours">
+    {{showOutsideHours?'Ocultar':'Mostrar'}} fora do expediente ({{outsideCount}})
+  </button>
+  }
+</div>
+<div class="weekly-grid">
+  <table aria-label="Tarefas da semana por horário">
+    <thead>
+      <tr>
+        <th scope="col">Hora</th>
+        @for(d of grid;track d;let i=$index){
+        <th scope="col" [class.today]="d===today">
+          <a class="week-date" [href]="'#day/'+d" [attr.aria-label]="format(d,{dateStyle:'full'})" [attr.aria-current]="d===today?'date':null">
+            {{weekdays[i]}} <span class="num">{{+d.slice(-2)}}</span>
+          </a>
+        </th>
+        }
+      </tr>
+    </thead>
+    <tbody>
+      @for(hour of weekHours;track hour){
+      <tr>
+        <th scope="row">{{hourLabel(hour)}}</th>
+        @for(d of grid;track d){
+        <td [class.current-date]="d===today">
+          @for(o of weekEntries(d,hour);track o.id){
+          <a class="weekly-task" [class]="o.status" [href]="'#day/'+d">
+            <time>{{o.time}}</time> <span>{{o.title}}</span>
+            <small>{{labels[o.status]}}</small>
+          </a>
+          }
+        </td>
+        }
+      </tr>
+      }
+    </tbody>
+  </table>
+</div>
+<div class="weekly-list" aria-label="Dias da semana">
+  @for(d of grid;track d){
+  <section>
+    <h3><a [href]="'#day/'+d" [attr.aria-current]="d===today?'date':null">
+      {{format(d,{weekday:'long',day:'numeric',month:'short'})}}
+      @if(d===today){<small>Hoje</small>}
+    </a></h3>
+    @for(o of weekEntries(d);track o.id){
+    <a class="weekly-task" [class]="o.status" [href]="'#day/'+d">
+      <time>{{o.time}}</time> <span>{{o.title}}</span>
+      <small>{{labels[o.status]}}</small>
+    </a>
+    }@empty{
+    <p>Nenhuma ocorrência.</p>
+    }
+  </section>
+  }
 </div>
 }@else{
 <div class="board">

@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { A11yModule } from '@angular/cdk/a11y';
 import { api, message, Routine, Sector, User, Role } from './api';
 import { today } from './dates';
+import { OverviewComponent } from './overview';
 const fresh = (): Routine => ({
   id: '',
   title: '',
@@ -18,7 +19,7 @@ const fresh = (): Routine => ({
 @Component({
   selector: 'app-admin',
   standalone: true,
-  imports: [FormsModule, A11yModule],
+  imports: [FormsModule, A11yModule, OverviewComponent],
   templateUrl: './admin.html',
 })
 export class AdminComponent implements OnChanges {

@@ -44,21 +44,22 @@
   <div class="login-art" aria-hidden="true"><div class="giant">▦</div></div>
 </main>
 }@else{
-<div class="shell">
+<div class="shell" [class.calendar-focus]="page==='calendar'">
   @if(drawer){<button
     class="scrim"
     aria-label="Fechar menu"
     (click)="drawer=false"
   ></button
   >}
-  <aside [class.open]="drawer">
+  @if(!focusedCalendar){
+  <aside id="main-menu" [class.open]="drawer">
     <div class="brand">
       <span class="mark">▦</span><span>Agenda<br />Operacional</span>
     </div>
     <nav aria-label="Navegação principal">
       @for(link of links;track link[0]){<a
-        [href]="'#'+link[0]"
-        (click)="close()"
+        [href]="page==='calendar' && link[0]==='calendar' ? calendarLocation : '#'+link[0]"
+        (click)="selectNavigation(link[0])"
         [attr.aria-current]="page===link[0]?'page':null"
         ><span aria-hidden="true">{{link[2]}}</span>{{link[1]}}</a
       >}
@@ -69,11 +70,13 @@
       ><button (click)="logout()">Sair da conta</button>
     </div>
   </aside>
+  }
   <div class="work">
     <header>
       <button
         class="mobile"
-        aria-label="Abrir menu"
+        [attr.aria-label]="focusedCalendar?'Abrir controles do calendário':'Abrir menu'"
+        [attr.aria-controls]="focusedCalendar?'calendar-controls':'main-menu'"
         [attr.aria-expanded]="drawer"
         (click)="drawer=!drawer"
       >
@@ -86,7 +89,12 @@
       }@if(page==='calendar'||page==='day'){<app-agenda
         [view]="page"
         [manager]="user()?.role==='manager'"
-      />}@else{<app-admin [page]="page" />}
+        [showCalendarControls]="focusedCalendar"
+        [drawerOpen]="drawer"
+        (returnToMenu)="showMainMenu()"
+      />}@else if(page==='overview'){
+      <app-overview />
+      }@else{<app-admin [page]="page" />}
     </main>
   </div>
 </div>
