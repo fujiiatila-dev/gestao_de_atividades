@@ -22,6 +22,39 @@ Abra **http://127.0.0.1:4310**. A primeira inicialização cria o banco e aplica
 4. Na sessão da gestora, acompanhe a atualização automática em até um minuto. Como Ana, conclua a atividade. Confira no histórico autor, horário, motivo e sequência das transições.
 5. Entre como Bia e confira que a tarefa de Ana está fora da sua agenda. Os testes da API também cobrem tentativa direta por identificador e isolamento entre organizações.
 
+## Repetir as verificações
+
+O workflow em [.github/workflows/ci.yml](.github/workflows/ci.yml) registra a sequência completa para Node 22 e PostgreSQL 16. Para rodar o frontend no checkout:
+
+```powershell
+npm ci --prefix frontend
+npm run lint --prefix frontend
+npm test --prefix frontend
+npm run build --prefix frontend
+```
+
+Para testar a API com PostgreSQL local acessível pelo host, configure `DATABASE_URL` no processo. O teste cria um schema temporário dedicado.
+
+```powershell
+npm ci --prefix backend
+npm run lint --prefix backend
+npm run build --prefix backend
+npm test --prefix backend
+```
+
+Para a jornada de navegador, use um Compose de demonstração com o seed recém-aplicado e as contas fictícias ainda com a senha temporária. O teste cria uma rotina, executa as transições em largura de 390 px, verifica o histórico e restaura as senhas temporárias.
+
+```powershell
+cd tests/e2e
+npm ci
+npx playwright install chromium
+$env:DEMO_PASSWORD = 'Exemplo-Agenda-Local'
+npm test
+cd ../..
+```
+
+No Windows com Microsoft Edge instalado, defina `$env:BROWSER_CHANNEL = 'msedge'` para usar esse navegador. A variável `AGENDA_URL` permite testar outra porta local.
+
 ## Operação
 
 O frontend Angular 18 usa a API Node/TypeScript em `/api` na mesma origem. PostgreSQL armazena usuários, sessões, rotinas, ocorrências e histórico. A recorrência usa a data local da empresa em America/Sao_Paulo.
