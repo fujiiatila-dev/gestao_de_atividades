@@ -34,6 +34,8 @@ export class AdminComponent implements OnChanges {
   password = '';
   uid = '';
   weekly = false;
+  selectedPerson = '';
+  daysByPerson: Record<string, number[]> = {};
   error = '';
   notice = '';
   busy = false;
@@ -88,8 +90,15 @@ export class AdminComponent implements OnChanges {
     this.email = '';
     this.role = 'collaborator';
     this.password = '';
-    this.r = r ? { ...r, weekdays: [...r.weekdays], weekdayAssignees: { ...r.weekdayAssignees } } : fresh();
+    this.r = r ? { ...r } : fresh();
     this.weekly = !!this.r.weekdays.length;
+    this.daysByPerson = {};
+    for (const day of this.r.weekdays) {
+      for (const id of this.assignedPeople(this.r, day)) {
+        (this.daysByPerson[id] ??= []).push(day);
+      }
+    }
+    this.selectedPerson = '';
     this.form = this.page;
   }
   reset(u: User) {
@@ -106,9 +115,20 @@ export class AdminComponent implements OnChanges {
     if (location.hash === '#routines/new') location.hash = 'routines';
   }
   day(i: number) {
-    this.r.weekdays = this.r.weekdays.includes(i)
-      ? this.r.weekdays.filter((x) => x !== i)
-      : [...this.r.weekdays, i].sort();
+    const days = this.selectedDays;
+    this.daysByPerson[this.selectedPerson] = days.includes(i)
+      ? days.filter((x) => x !== i)
+      : [...days, i].sort();
+  }
+  get selectedDays() {
+    return this.daysByPerson[this.selectedPerson] ?? [];
+  }
+  get scheduledPeople() {
+    return this.users.filter((user) => this.daysByPerson[user.id]?.length);
+  }
+  assignedPeople(r: Routine, day: number) {
+    const assignment = r.weekdayAssignees[day];
+    return Array.isArray(assignment) ? assignment : [assignment ?? r.assigneeId];
   }
   person(id: string) {
     return this.users.find((u) => u.id === id)?.name || '—';
@@ -118,7 +138,7 @@ export class AdminComponent implements OnChanges {
   }
   pattern(r: Routine) {
     return r.weekdays.length
-      ? r.weekdays.map((i) => this.days[i] + ': ' + this.person(r.weekdayAssignees?.[i] || r.assigneeId)).join(' · ')
+      ? r.weekdays.map((i) => this.days[i] + ': ' + this.assignedPeople(r, i).map((id) => this.person(id)).join(', ')).join(' · ')
       : r.startDate.split('-').reverse().join('/') + ' · ' + this.person(r.assigneeId);
   }
   async save() {
@@ -148,19 +168,22 @@ export class AdminComponent implements OnChanges {
           break;
         default: {
           const r = this.r;
+          const people = this.weekly ? this.scheduledPeople : [];
+          const weekdayAssignees: Record<number, string[]> = {};
+          for (const person of people) {
+            for (const day of this.daysByPerson[person.id]) {
+              (weekdayAssignees[day] ??= []).push(person.id);
+            }
+          }
           const data = {
             title: r.title,
             instruction: r.instruction,
             time: r.time,
             startDate: r.startDate,
-            assigneeId: r.assigneeId,
+            assigneeId: this.weekly ? people[0]?.id : r.assigneeId,
             sectorId: r.sectorId,
-            weekdays: this.weekly ? r.weekdays : [],
-            weekdayAssignees: Object.fromEntries(
-              (this.weekly ? r.weekdays : [])
-                .filter((day) => r.weekdayAssignees[day])
-                .map((day) => [day, r.weekdayAssignees[day]]),
-            ),
+            weekdays: Object.keys(weekdayAssignees).map(Number),
+            weekdayAssignees,
           };
           await api(
             r.id ? 'routines/' + r.id : 'routines',

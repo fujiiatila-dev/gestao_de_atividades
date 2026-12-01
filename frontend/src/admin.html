@@ -77,9 +77,10 @@
             @for(s of sectors;track s.id){
             <option [value]="s.id">{{s.name}}</option>
             }
-          </select></label
-        ><label
-          >{{weekly ? 'Responsável padrão' : 'Responsável'}}<select
+          </select></label>
+        @if(!weekly){
+        <label
+          >Responsável<select
             required
             name="assignee"
             [(ngModel)]="r.assigneeId"
@@ -88,8 +89,8 @@
             @for(u of users;track u.id){
             <option [value]="u.id">{{u.name}}</option>
             }
-          </select></label
-        >
+          </select></label>
+        }
       </div>
       <label
         >Repetição<select name="weekly" [(ngModel)]="weekly">
@@ -110,29 +111,29 @@
       </div>
       @if(weekly){
       <fieldset>
-        <legend>Dias da semana</legend>
+        <legend>Escala semanal</legend>
+        <label>Responsável da escala
+          <select name="selectedPerson" [(ngModel)]="selectedPerson">
+            <option value="">Selecione</option>
+            @for(u of users;track u.id){
+            <option [value]="u.id">{{u.name}}</option>
+            }
+          </select>
+        </label>
+        @if(selectedPerson){
+        <p>Dias de {{person(selectedPerson)}}</p>
         <div class="days">
           @for(d of days;track d;let i=$index){<button
             type="button"
-            [attr.aria-pressed]="r.weekdays.includes(i)"
+            [attr.aria-pressed]="selectedDays.includes(i)"
             (click)="day(i)"
           >
             {{d}}</button
           >}
         </div>
-        @if(r.weekdays.length){
-        <div class="pair">
-          @for(i of r.weekdays;track i){
-          <label>Responsável em {{days[i]}}
-            <select [name]="'assignee-' + i" [(ngModel)]="r.weekdayAssignees[i]">
-              <option [ngValue]="undefined">Usar responsável padrão</option>
-              @for(u of users;track u.id){
-              <option [ngValue]="u.id">{{u.name}}</option>
-              }
-            </select>
-          </label>
-          }
-        </div>
+        }
+        @for(person of scheduledPeople; track person.id){
+          <button type="button" (click)="selectedPerson = person.id">{{person.name}} · {{daysByPerson[person.id].length}} dia(s)</button>
         }
       </fieldset>
       }} @else{@if(form!=='reset'){<label
@@ -165,7 +166,7 @@
         <button type="button" (click)="close()">Voltar</button
         ><button
           class="primary"
-          [disabled]="busy||(form==='routines'&&weekly&&!r.weekdays.length)"
+          [disabled]="busy||(form==='routines'&&weekly&&!scheduledPeople.length)"
         >
           {{form==='disable'?'Desativar':'Salvar'}}
         </button>

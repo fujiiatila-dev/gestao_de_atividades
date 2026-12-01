@@ -205,6 +205,39 @@ test("Fluxo do piloto com sessões concorrentes e isolamento por organização",
     ...config, weekdayAssignees: {1: bia.id},
   });
   assert.equal(own(await other("GET", period))[0].date, anaDays[0].date);
+  await manager("PUT", "/routines/" + scale.id, {
+    ...config, weekdayAssignees: {1: [account.id, bia.id]},
+  });
+  const shared = own(await ana("GET", period))[0];
+  assert.deepEqual(new Set(shared.assigneeIds), new Set([account.id, bia.id]));
+  assert.equal(own(await other("GET", period))[0].id, shared.id);
+  await other("PATCH", "/occurrences/" + shared.id + "/status", {
+    version: shared.version, status: "done",
+  });
+  assert.equal(own(await ana("GET", period))[0].status, "done");
+  assert.equal((await ana("GET", "/occurrences/" + shared.id + "/history"))[0].authorName, "Bia");
+
+  const timings = (await pool.query(`
+    SELECT moment::date::text AS date,to_char(moment,'HH24:MI') AS time, offset_minutes
+    FROM (SELECT (now() AT TIME ZONE 'America/Sao_Paulo') + make_interval(mins => offset_minutes) AS moment, offset_minutes
+          FROM unnest(ARRAY[4,35]) AS offset_minutes) cases
+  `)).rows;
+  const organization = (await pool.query("SELECT org FROM users WHERE id=$1", [account.id])).rows[0].org;
+  for (const timing of timings) {
+    const point = {
+      ...config, time: timing.time, startDate: timing.date, weekdays: [],
+    };
+    // Simula uma tarefa pontual que já estava programada antes da janela de corte.
+    const {rows: [existing]} = await pool.query(
+      `INSERT INTO routines(org,title,instruction,sector_id,assignee_id,time,start_date,weekdays)
+       VALUES($1,'Pontual','Preparar balcão',$2,$3,$4,$5,'{}') RETURNING id`,
+      [organization,sector.id,account.id,timing.time,timing.date],
+    );
+    await manager("PUT", "/routines/" + existing.id, {...point, assigneeId: bia.id});
+    const result = await manager("GET", "/occurrences?from=" + timing.date + "&to=" + timing.date);
+    assert.equal(result.find(row => row.routineId === existing.id)?.assigneeId,
+      timing.offset_minutes === 4 ? account.id : bia.id);
+  }
   await manager(
     "POST",
     "/users/" + account.id + "/reset",

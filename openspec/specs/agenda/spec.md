@@ -6,11 +6,15 @@ Programar e acompanhar rotinas por setor e responsável. Garantir acesso restrit
 ## Requirements
 
 ### Requirement: Responsável por dia da semana
-A gestão SHALL poder configurar um responsável padrão e uma substituição para cada dia ativo da rotina semanal.
+A gestão SHALL configurar os dias da semana por responsável. A mesma data pode ter vários responsáveis e gera uma única ocorrência com execução compartilhada.
 
 #### Scenario: Distribuição semanal
-- **WHEN** a gestão usa Ana como responsável padrão e seleciona Bia para quarta-feira
-- **THEN** a mesma rotina gera ocorrências de quarta-feira para Bia e as demais para Ana, com cada pessoa acessando somente suas próprias ocorrências
+- **WHEN** Ana é escalada na segunda e na quarta e Bia é escalada na quarta
+- **THEN** na segunda apenas Ana tem acesso e na quarta ambas veem a mesma ocorrência, inclusive as mudanças de status e o histórico
+
+#### Scenario: Primeira ocorrência elegível
+- **WHEN** a gestão altera uma rotina
+- **THEN** a escala revista entra em vigor na primeira data programada que respeita pelo menos dez minutos de antecedência, no fuso da agenda, preservando ocorrências executadas
 
 ### Requirement: Agenda isolada e consistente
 A API SHALL restringir dados pela organização da sessão e ocorrências do colaborador ao seu responsável nominal.

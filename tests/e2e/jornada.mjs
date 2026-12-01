@@ -32,7 +32,7 @@ try {
   await mkdir('test-results',{recursive:true});
   const dashboard = await signIn(manager,'gestora@agenda.test');
   const phone = await signIn(mobile,'ana@agenda.test');
-  const date = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const date = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+86400000));
   const day = new Date(date+'T12:00:00Z').getUTCDay();
   await dashboard.getByRole('link',{name:/Nova rotina/}).click();
   const form=dashboard.getByRole('dialog');
@@ -40,22 +40,26 @@ try {
   await form.getByLabel('Instrução').fill('Conferir balcão de atendimento');
   await form.getByLabel('Setor').selectOption({label:'Recepção'});
   await form.getByLabel('Repetição').selectOption({label:'Semanal'});
-  await form.getByLabel('Responsável padrão').selectOption({label:'Ana'});
+  const person = form.getByLabel('Responsável da escala');
+  await person.selectOption({label:'Ana'});
   await form.getByLabel('Data inicial').fill(date);
   await form.getByLabel('Horário').fill('07:00');
   for(const index of [day,(day+2)%7]){
-    const button=form.locator('fieldset button').nth(index);
+    const button=form.locator('fieldset .days button').nth(index);
     if(await button.getAttribute('aria-pressed')!=='true')await button.click();
   }
-  const weekday = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'][(day+2)%7];
-  await form.getByLabel('Responsável em '+weekday).selectOption({label:'Bia'});
+  await person.selectOption({label:'Bia'});
+  assert.equal(await form.locator('fieldset .days [aria-pressed=true]').count(),0);
+  await form.locator('fieldset .days button').nth(day).click();
+  await person.selectOption({label:'Ana'});
+  assert.equal(await form.locator('fieldset .days [aria-pressed=true]').count(),2);
   await form.getByRole('button',{name:'Salvar'}).click();
   const routine = dashboard.locator('article').filter({hasText:title});
   await routine.getByText(/Bia/).waitFor();
   await dashboard.getByRole('link',{name:'Calendário'}).click();
-  console.log('Navegação da gestão:',new URL(dashboard.url()).hash);
+  await dashboard.goto('/#calendar/'+date);
   await dashboard.getByRole('heading',{name:'Calendário mensal'}).waitFor();
-  await phone.reload();
+  await phone.goto('/#calendar/'+date);
   await phone.locator('a.day').first().waitFor();
   await phone.screenshot({path:'test-results/calendario-mobile.png',fullPage:true});
   await dashboard.screenshot({path:'test-results/calendario-desktop.png',fullPage:true});
