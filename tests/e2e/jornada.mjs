@@ -47,7 +47,8 @@ try {
     const button=form.locator('fieldset button').nth(index);
     if(await button.getAttribute('aria-pressed')!=='true')await button.click();
   }
-  await form.locator('select[name="assignee-'+((day+2)%7)+'"]').selectOption({label:'Bia'});
+  const weekday = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'][(day+2)%7];
+  await form.getByLabel('Responsável em '+weekday).selectOption({label:'Bia'});
   await form.getByRole('button',{name:'Salvar'}).click();
   const routine = dashboard.locator('article').filter({hasText:title});
   await routine.getByText(/Bia/).waitFor();
