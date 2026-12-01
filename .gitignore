@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+.angular/
+.env
+.env.*
+!.env.example
+*.log
+*.dump
+*.backup
+*.pem
+*.key
+backups/
+test-results/
+playwright-report/
+codex-security-results/

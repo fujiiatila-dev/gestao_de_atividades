@@ -1,0 +1,8 @@
+# Scripts executados dentro de containers Linux precisam de LF; com
+# core.autocrlf=true no Windows eles saíam com CRLF e o nginx não subia
+# ("15-selfsigned-cert.sh: not found").
+*.sh     text eol=lf
+*.envsh  text eol=lf
+# Hooks do git rodam no bash; notas de release são lidas pelo backend em Linux.
+.githooks/*          text eol=lf
+release-notes/*.md   text eol=lf
