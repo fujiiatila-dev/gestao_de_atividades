@@ -1,12 +1,6 @@
-const { test } = require("node:test"),
-  assert = require("node:assert/strict"),
-  fs = require("node:fs"),
-  ts = require("typescript");
-const result = ts.transpileModule(fs.readFileSync("src/dates.ts", "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS },
-});
-const dates = {};
-new Function("exports", result.outputText)(dates);
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as dates from '../src/dates.ts';
 test("mês bissexto inclui 29 de fevereiro e semanas completas", () => {
   const days = dates.monthGrid("2024-02-12");
   assert.ok(days.includes("2024-02-29"));
@@ -15,3 +9,4 @@ test("mês bissexto inclui 29 de fevereiro e semanas completas", () => {
 });
 test("navegação entre anos", () =>
   assert.equal(dates.shiftMonth("2026-12-31", 1), "2027-01-01"));
+
