@@ -23,6 +23,12 @@ services:
     depends_on:
       frontend:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null https://$$AGENDA_DOMAIN/api/health"]
+      interval: 10s
+      timeout: 6s
+      retries: 18
+      start_period: 30s
 volumes:
   caddy-data:
   caddy-config:
