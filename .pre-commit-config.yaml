@@ -1,0 +1,13 @@
+repos:
+  - repo: local
+    hooks:
+      - id: verificar-diff
+        name: Verificar espaços e conflitos no diff preparado
+        entry: git diff --cached --check
+        language: system
+        pass_filenames: false
+      - id: verificar-segredos
+        name: Procurar segredos nas alterações preparadas
+        entry: gitleaks git --staged --redact --no-banner
+        language: system
+        pass_filenames: false
