@@ -40,5 +40,15 @@ jobs:
         env:
           DEMO_PASSWORD: Exemplo-Agenda-Local
         run: npm ci && npx playwright install --with-deps chromium && npm test
+      - name: Restaurar backup e comparar dados operacionais
+        run: |
+          node scripts/database.mjs backup "$RUNNER_TEMP/agenda.dump"
+          node scripts/database.mjs restore "$RUNNER_TEMP/agenda.dump" agenda_restore_ci
+          for table in organizations users sectors routines occurrences history; do
+            query="SELECT md5(string_agg(to_jsonb(t)::text, '' ORDER BY id)) FROM $table AS t"
+            original=$(docker compose exec -T db psql -U agenda -d agenda -Atc "$query")
+            restored=$(docker compose exec -T db psql -U agenda -d agenda_restore_ci -Atc "$query")
+            test "$original" = "$restored"
+          done
       - run: docker compose down -v
         if: always()
