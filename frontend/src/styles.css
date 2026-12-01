@@ -6,7 +6,7 @@ html {
     15px/1.5 Arial,
     Helvetica,
     sans-serif;
-  color-scheme: light;
+  color-scheme: only light;
   --canvas: #f4f5ef;
   --surface: #fff;
   --text: #151714;
@@ -522,25 +522,6 @@ textarea {
 .log p,
 .lane p {
   white-space: pre-line;
-}
-@media (prefers-color-scheme: dark) {
-  html {
-    --canvas: #151714;
-    --surface: #1e221c;
-    --text: #f4f5ef;
-    --muted: #bbc3b2;
-    --line: #475140;
-    --subtle: #292e25;
-    --selected: #3d452c;
-    --olive: #535f3c;
-    color-scheme: dark;
-  }
-  .lane time {
-    color: #c4d2a7;
-  }
-  .login-art {
-    color: #b2c595;
-  }
 }
 @media (max-width: 1024px) {
   .shell {

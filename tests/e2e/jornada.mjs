@@ -9,13 +9,18 @@ const password = process.env.DEMO_PASSWORD;
 assert(password, 'Informe DEMO_PASSWORD para as contas fictícias.');
 const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || undefined});
 const manager = await browser.newContext({baseURL});
-const mobile = await browser.newContext({baseURL, viewport:{width:390,height:844}, isMobile:true, hasTouch:true});
+const mobile = await browser.newContext({baseURL, viewport:{width:390,height:844}, isMobile:true, hasTouch:true, colorScheme:'dark'});
 const updated = [];
 const title = 'Conferência ' + randomUUID().slice(0,8);
 async function signIn(context,email) {
   const page = await context.newPage();
   page.on('pageerror',error=>console.error('Erro na página:',error.message));
   await page.goto('/');
+  const theme = await page.locator('html').evaluate(root=>{
+    const style = getComputedStyle(root);
+    return {scheme:style.colorScheme.split(' ').sort(),background:style.backgroundColor};
+  });
+  assert.deepEqual(theme,{scheme:['light','only'],background:'rgb(244, 245, 239)'});
   await page.getByLabel('E-mail').fill(email);
   await page.locator('input[name=password]').fill(password);
   await page.getByRole('button',{name:'Entrar'}).click();
