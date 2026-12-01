@@ -27,7 +27,7 @@
     "@angular-devkit/build-angular": "~18.2.0",
     "@angular/cli": "~18.2.0",
     "@angular/compiler-cli": "~18.2.0",
-    "typescript": "~5.5.4",
+    "typescript": "~7.0.2",
     "eslint": "^9.39.0",
     "typescript-eslint": "^8.48.0"
   }
