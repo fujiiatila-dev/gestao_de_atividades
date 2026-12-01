@@ -58,7 +58,7 @@
     <nav aria-label="Navegação principal">
       @for(link of links;track link[0]){<a
         [href]="'#'+link[0]"
-        (click)="drawer=false"
+        (click)="close()"
         [attr.aria-current]="page===link[0]?'page':null"
         ><span aria-hidden="true">{{link[2]}}</span>{{link[1]}}</a
       >}
