@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {chromium} from 'playwright';
+
+const baseURL = process.env.AGENDA_URL || 'http://127.0.0.1:4310';
+assert(['localhost','127.0.0.1'].includes(new URL(baseURL).hostname), 'Use um ambiente de demonstração local.');
+const password = process.env.DEMO_PASSWORD;
+assert(password, 'Informe DEMO_PASSWORD para as contas fictícias.');
+const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || undefined});
+const manager = await browser.newContext({baseURL});
+const mobile = await browser.newContext({baseURL, viewport:{width:390,height:844}, isMobile:true, hasTouch:true});
+const updated = [];
+const title = 'Conferência ' + randomUUID().slice(0,8);
+async function signIn(context,email) {
+  const page = await context.newPage();
+  await page.goto('/');
+  await page.getByLabel('E-mail').fill(email);
+  await page.locator('input[name=password]').fill(password);
+  await page.getByRole('button',{name:'Entrar'}).click();
+  await page.getByLabel('Nova senha').waitFor();
+  await page.getByLabel('Senha temporária').fill(password);
+  await page.getByLabel('Nova senha').fill(randomUUID());
+  await page.getByRole('button',{name:'Salvar senha'}).click();
+  await page.getByRole('heading',{name:'Calendário mensal'}).waitFor();
+  const user = await (await context.request.get('/api/auth/session')).json();
+  updated.unshift(user.id);
+  return page;
+}
+try {
+  const dashboard = await signIn(manager,'gestora@agenda.test');
+  const phone = await signIn(mobile,'ana@agenda.test');
+  const date = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const day = new Date(date+'T12:00:00Z').getUTCDay();
+  await dashboard.getByRole('link',{name:/Nova rotina/}).click();
+  const form=dashboard.getByRole('dialog');
+  await form.getByLabel('Título').fill(title);
+  await form.getByLabel('Instrução').fill('Conferir balcão de atendimento');
+  await form.getByLabel('Setor').selectOption({label:'Recepção'});
+  await form.getByLabel('Responsável').selectOption({label:'Ana'});
+  await form.getByLabel('Repetição').selectOption({label:'Semanal'});
+  await form.getByLabel('Data inicial').fill(date);
+  await form.getByLabel('Horário').fill('07:00');
+  for(const index of [day,(day+2)%7]){
+    const button=form.locator('fieldset button').nth(index);
+    if(await button.getAttribute('aria-pressed')!=='true')await button.click();
+  }
+  await form.getByRole('button',{name:'Salvar'}).click();
+  await dashboard.getByRole('heading',{name:title}).waitFor();
+  await dashboard.getByRole('link',{name:'Calendário'}).click();
+  await phone.reload();
+  assert(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Calendário ultrapassa largura móvel');
+  for(const page of [dashboard,phone]){
+    await page.locator('a.day[href="#day/'+date+'"]').click();
+    await page.getByRole('heading',{name:title}).waitFor();
+  }
+  assert(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Quadro ultrapassa largura móvel');
+  const card = phone.locator('article').filter({hasText:title});
+  await card.getByText('Registrar impedimento').click();
+  assert(await phone.getByRole('button',{name:'Salvar',exact:true}).isDisabled());
+  const reason='Aguardando chave do balcão';
+  await phone.getByLabel('Motivo do impedimento').fill(reason);
+  await phone.getByRole('button',{name:'Salvar',exact:true}).click();
+  const start=Date.now();
+  await dashboard.locator('article').filter({hasText:title}).getByText(reason).waitFor({timeout:60000});
+  console.log('Atualização automática em '+((Date.now()-start)/1000).toFixed(1)+' s');
+  await card.getByRole('button',{name:'Concluir'}).click();
+  await phone.locator('.lane').filter({has:phone.getByRole('heading',{name:/Concluída/})}).getByRole('heading',{name:title}).waitFor();
+  await dashboard.locator('article').filter({hasText:title}).getByText('Histórico').click();
+  const dialog=dashboard.getByRole('dialog');
+  await dialog.getByText('Com impedimento → Concluída').waitFor();
+  await dialog.getByText('Pendente → Com impedimento').waitFor();
+  await dialog.getByText(reason).waitFor();
+  assert.equal(await dialog.getByText(/Ana ·/).count(),2);
+  console.log('Calendário, Kanban móvel, impedimento, conclusão e histórico aprovados.');
+} finally {
+  try {
+    for(const id of updated){
+      const response=await manager.request.post('/api/users/'+id+'/reset',{data:{password}});
+      assert(response.ok(),'Falha ao restaurar acesso temporário da conta fictícia');
+    }
+  } finally {await browser.close();}
+}

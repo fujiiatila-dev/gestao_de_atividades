@@ -1,0 +1,7 @@
+{
+  "name": "agenda-homologacao",
+  "private": true,
+  "type": "module",
+  "scripts": {"test": "node jornada.mjs"},
+  "devDependencies": {"playwright": "1.65.1"}
+}
