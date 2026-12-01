@@ -1,0 +1,163 @@
+<div class="heading">
+  <h1>{{title}}</h1>
+  <button class="primary" (click)="open()">+ {{createLabel}}</button>
+</div>
+@if(!form && error){
+<p class="error" role="alert">{{error}}</p>
+}@if(notice){
+<p role="status">{{notice}}</p>
+}
+<div class="listing">
+  @if(page==='routines'){@for(row of routines;track row.id){
+  <article>
+    <div>
+      <h3>{{row.title}}</h3>
+      <p>
+        {{row.time}} · {{pattern(row)}} · {{sector(row.sectorId)}} ·
+        {{person(row.assigneeId)}}
+      </p>
+    </div>
+    @if(row.active){
+    <div class="actions">
+      <button (click)="open(row)">Editar</button
+      ><button (click)="r=row;form='disable';error=''">Desativar</button>
+    </div>
+    }@else{<small>Desativada</small>}
+  </article>
+  }@empty{
+  <p>Cadastre a primeira rotina para montar a agenda.</p>
+  }} @else if(page==='users'){@for(u of users;track u.id){
+  <article>
+    <div>
+      <h3>{{u.name}}</h3>
+      <p>{{u.email}} · {{u.role==='manager'?'Gestão':'Colaborador'}}</p>
+    </div>
+    <button (click)="reset(u)">Reiniciar acesso</button>
+  </article>
+  }} @else{@for(s of sectors;track s.id){
+  <article><h3>{{s.name}}</h3></article>
+  }@empty{
+  <p>Cadastre um setor para organizar as rotinas.</p>
+  }}
+</div>
+@if(form){
+<div class="backdrop">
+  <section
+    class="dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="form-title"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    (keydown.escape)="close()"
+  >
+    <button class="dismiss" aria-label="Fechar" (click)="close()">×</button>
+    <h2 id="form-title">
+      {{form==='disable'?'Desativar rotina':form==='reset'?'Reiniciar
+      acesso':form==='routines'&&r.id?'Editar rotina':createLabel}}
+    </h2>
+    <form ngNativeValidate (ngSubmit)="save()">
+      @if(form==='disable'){
+      <p>
+        Desativar “{{r.title}}” e retirar as próximas ocorrências pendentes da
+        agenda?
+      </p>
+      } @else if(form==='routines'){<label
+        >Título<input name="title" [(ngModel)]="r.title" required /></label
+      ><label
+        >Instrução<textarea
+          name="instruction"
+          [(ngModel)]="r.instruction"
+          required
+        ></textarea>
+      </label>
+      <div class="pair">
+        <label
+          >Setor<select required name="sector" [(ngModel)]="r.sectorId">
+            <option value="">Selecione</option>
+            @for(s of sectors;track s.id){
+            <option [value]="s.id">{{s.name}}</option>
+            }
+          </select></label
+        ><label
+          >Responsável<select
+            required
+            name="assignee"
+            [(ngModel)]="r.assigneeId"
+          >
+            <option value="">Selecione</option>
+            @for(u of users;track u.id){
+            <option [value]="u.id">{{u.name}}</option>
+            }
+          </select></label
+        >
+      </div>
+      <label
+        >Repetição<select name="weekly" [(ngModel)]="weekly">
+          <option [ngValue]="false">Atividade pontual</option>
+          <option [ngValue]="true">Semanal</option>
+        </select></label
+      >
+      <div class="pair">
+        <label
+          >{{weekly?'Data inicial':'Data'}}<input
+            type="date"
+            name="startDate"
+            [(ngModel)]="r.startDate"
+            required /></label
+        ><label
+          >Horário<input type="time" name="time" [(ngModel)]="r.time" required
+        /></label>
+      </div>
+      @if(weekly){
+      <fieldset>
+        <legend>Dias da semana</legend>
+        <div class="days">
+          @for(d of days;track d;let i=$index){<button
+            type="button"
+            [attr.aria-pressed]="r.weekdays.includes(i)"
+            (click)="day(i)"
+          >
+            {{d}}</button
+          >}
+        </div>
+      </fieldset>
+      }} @else{@if(form!=='reset'){<label
+        >Nome<input name="name" [(ngModel)]="name" required /></label
+      >}@if(form==='users'){<label
+        >E-mail<input
+          type="email"
+          name="email"
+          [(ngModel)]="email"
+          required /></label
+      ><label
+        >Perfil<select [(ngModel)]="role" name="role">
+          <option value="collaborator">Colaborador</option>
+          <option value="manager">Gestão</option>
+        </select></label
+      >}@if(form==='reset'){
+      <p>{{name}} deverá trocar a senha no próximo acesso.</p>
+      }@if(form==='reset'||form==='users'){<label
+        >Senha temporária<input
+          name="password"
+          autocomplete="new-password"
+          type="password"
+          minlength="12"
+          [(ngModel)]="password"
+          required /></label
+      ><small>Use pelo menos 12 caracteres.</small>}} @if(error){
+      <p class="error" role="alert">{{error}}</p>
+      }
+      <div class="actions">
+        <button type="button" (click)="close()">Voltar</button
+        ><button
+          class="primary"
+          [disabled]="busy||(form==='routines'&&weekly&&!r.weekdays.length)"
+        >
+          {{form==='disable'?'Desativar':'Salvar'}}
+        </button>
+      </div>
+    </form>
+  </section>
+</div>
+}

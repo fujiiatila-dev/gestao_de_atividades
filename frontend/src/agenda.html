@@ -1,0 +1,155 @@
+<div class="heading">
+  <h1>{{view==='calendar'?'Calendário mensal':'Quadro diário'}}</h1>
+  @if(manager){<a class="primary button" href="#routines/new">+ Nova rotina</a>}
+</div>
+<div class="toolbar">
+  <div class="period">
+    <button aria-label="Período anterior" (click)="go(-1)">‹</button>
+    <h2>
+      {{format(date,view==='day'?{day:'numeric',month:'long'}:{month:'long',year:'numeric'})}}
+    </h2>
+    <button aria-label="Próximo período" (click)="go(1)">›</button
+    ><button (click)="navigate(today)">Hoje</button>
+  </div>
+  @if(manager){
+  <div class="filters">
+    <label
+      >Setor<select [(ngModel)]="sector" (ngModelChange)="refresh()">
+        <option value="">Todos os setores</option>
+        @for(s of sectors;track s.id){
+        <option [value]="s.id">{{s.name}}</option>
+        }
+      </select></label
+    ><label
+      >Responsável<select [(ngModel)]="assignee" (ngModelChange)="refresh()">
+        <option value="">Todos os responsáveis</option>
+        @for(u of users;track u.id){
+        <option [value]="u.id">{{u.name}}</option>
+        }
+      </select></label
+    >
+  </div>
+  }
+</div>
+@if(error){
+<p class="error" role="alert">
+  {{error}} <button (click)="refresh()">Atualizar</button>
+</p>
+} @if(loading){
+<p role="status">Carregando ocorrências…</p>
+}@else if(view==='calendar'){
+<div class="calendar">
+  @for(w of weekdays;track w){<span class="week">{{w}}</span>}@for(d of
+  grid;track d){<a
+    class="day"
+    [class.dim]="d.slice(0,7)!==date.slice(0,7)"
+    [class.today]="d===today"
+    [href]="'#day/'+d"
+    [attr.aria-label]="format(d,{dateStyle:'full'})+' · '+(byDate.get(d)?.length||0)+' atividades'"
+    ><span class="num">{{+d.slice(-2)}}</span>@for(o of
+    byDate.get(d)?.slice(0,2);track o.id){<span class="entry" [class]="o.status"
+      ><b>{{o.time}}</b> {{o.title}}</span
+    >}@if((byDate.get(d)?.length||0)>2){<small class="more"
+      >+{{byDate.get(d)!.length-2}}</small
+    >}@if(byDate.get(d)?.length){<small class="mobile-count"
+      >{{byDate.get(d)!.length}}</small
+    >}</a
+  >}
+</div>
+}@else{
+<div class="board">
+  @for(s of states;track s){
+  <section class="lane">
+    <h3><i [class]="s"></i>{{labels[s]}} <small>{{group(s).length}}</small></h3>
+    @for(o of group(s);track o.id){
+    <article>
+      <time>{{o.time}}</time>
+      <h4>{{o.title}}</h4>
+      <p>{{o.instruction}}</p>
+      <small>{{o.sectorName}} · {{o.assigneeName}}</small>@if(o.reason &&
+      s==='blocked'){
+      <p class="notice">{{o.reason}}</p>
+      }
+      <div class="actions">
+        @if(s!=='done'){<button
+          class="primary"
+          [disabled]="saving"
+          (click)="act(o,'done')"
+        >
+          Concluir</button
+        >}@if(s==='pending'){<button (click)="open(o,'block')">
+          Registrar impedimento</button
+        >}<button (click)="open(o,'history')">Histórico</button>@if(manager &&
+        s==='pending' && o.date>today){<button (click)="open(o,'move')">
+          Reagendar</button
+        ><button (click)="open(o,'cancel')">Cancelar ocorrência</button>}
+      </div>
+    </article>
+    }@empty{
+    <p class="empty">Nenhuma ocorrência.</p>
+    }
+  </section>
+  }
+</div>
+} @if(item;as o){
+<div class="backdrop">
+  <section
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-label]="o.title"
+    class="dialog"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    (keydown.escape)="close()"
+  >
+    <button class="dismiss" aria-label="Fechar" (click)="close()">×</button>
+    <h2>
+      {{mode==='block'?'Registrar impedimento':mode==='history'?'Histórico de
+      execução':mode==='move'?'Reagendar ocorrência':'Cancelar ocorrência'}}
+    </h2>
+    <p>{{o.title}} · {{o.time}}</p>
+    @if(mode==='history'){@for(h of history;track $index){
+    <section class="log">
+      <b>{{labels[h.fromStatus]}} → {{labels[h.toStatus]}}</b
+      ><small>{{h.authorName}} · {{historyTime(h.createdAt)}}</small
+      >@if(h.reason){
+      <p>{{h.reason}}</p>
+      }
+    </section>
+    }@empty{
+    <p>Nenhuma alteração registrada.</p>
+    }} @else{
+    <form (ngSubmit)="act(o,mode==='block'?'blocked':mode)">
+      @if(mode==='block'){<label
+        >Motivo do impedimento<textarea
+          required
+          name="reason"
+          [(ngModel)]="reason"
+        ></textarea></label
+      >}@if(mode==='move'){<label
+        >Nova data<input
+          type="date"
+          name="date"
+          [(ngModel)]="movedDate"
+          required /></label
+      ><label
+        >Horário<input
+          type="time"
+          name="time"
+          [(ngModel)]="time"
+          required /></label
+      >}@if(mode==='cancel'){
+      <p>Esta ocorrência sairá da agenda ativa.</p>
+      }<button
+        class="primary"
+        [disabled]="saving || (mode==='block'&&!reason.trim())"
+      >
+        {{mode==='cancel'?'Confirmar cancelamento':'Salvar'}}
+      </button>
+    </form>
+    } @if(feedback){
+    <p role="alert" class="error">{{feedback}}</p>
+    }
+  </section>
+</div>
+}

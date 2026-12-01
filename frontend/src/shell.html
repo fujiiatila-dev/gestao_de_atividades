@@ -1,0 +1,93 @@
+@if(loading()){
+<main class="wait">Carregando agenda…</main>
+}@else if(!user() || user()?.mustChangePassword){
+<main class="login">
+  <section>
+    <div class="brand"><span class="mark">▦</span> Agenda Operacional</div>
+    <h1>{{user()?'Trocar senha':'Entrar'}}</h1>
+    <p>
+      {{user()?'Defina uma senha pessoal para acessar sua agenda.':'Acesse sua
+      agenda com sua conta de trabalho.'}}
+    </p>
+    <form ngNativeValidate (ngSubmit)="submit()">
+      @if(!user()){<label
+        >E-mail<input
+          name="email"
+          type="email"
+          autocomplete="username"
+          [(ngModel)]="email"
+          required /></label
+      >}
+      <label
+        >{{user()?'Senha temporária':'Senha'}}<input
+          type="password"
+          name="password"
+          [(ngModel)]="password"
+          autocomplete="current-password"
+          required
+      /></label>
+      @if(user()){<label
+        >Nova senha<input
+          type="password"
+          name="next"
+          [(ngModel)]="next"
+          autocomplete="new-password"
+          minlength="12"
+          required /></label
+      ><small>Use pelo menos 12 caracteres.</small>} @if(error){
+      <p class="error" role="alert">{{error}}</p>
+      }<button class="primary" mat-flat-button [disabled]="busy">
+        {{busy?'Aguarde…':user()?'Salvar senha':'Entrar'}}
+      </button>
+    </form>
+  </section>
+  <div class="login-art" aria-hidden="true"><div class="giant">▦</div></div>
+</main>
+}@else{
+<div class="shell">
+  @if(drawer){<button
+    class="scrim"
+    aria-label="Fechar menu"
+    (click)="drawer=false"
+  ></button
+  >}
+  <aside [class.open]="drawer">
+    <div class="brand">
+      <span class="mark">▦</span><span>Agenda<br />Operacional</span>
+    </div>
+    <nav aria-label="Navegação principal">
+      @for(link of links;track link[0]){<a
+        [href]="'#'+link[0]"
+        (click)="drawer=false"
+        [attr.aria-current]="page===link[0]?'page':null"
+        ><span aria-hidden="true">{{link[2]}}</span>{{link[1]}}</a
+      >}
+    </nav>
+    <div class="account">
+      <b>{{user()?.name}}</b
+      ><small>{{user()?.role==='manager'?'Gestão':'Colaborador'}}</small
+      ><button (click)="logout()">Sair da conta</button>
+    </div>
+  </aside>
+  <div class="work">
+    <header>
+      <button
+        class="mobile"
+        aria-label="Abrir menu"
+        [attr.aria-expanded]="drawer"
+        (click)="drawer=!drawer"
+      >
+        ☰</button
+      ><strong>Agenda Operacional</strong><span>{{heading}}</span>
+    </header>
+    <main>
+      @if(error){
+      <p role="alert" class="error">{{error}}</p>
+      }@if(page==='calendar'||page==='day'){<app-agenda
+        [view]="page"
+        [manager]="user()?.role==='manager'"
+      />}@else{<app-admin [page]="page" />}
+    </main>
+  </div>
+</div>
+}
