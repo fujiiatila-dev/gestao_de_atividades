@@ -16,7 +16,7 @@ Abra **http://127.0.0.1:4310**. A primeira inicialização cria o banco e aplica
 
 ## Demonstrar o fluxo
 
-1. Entre como gestora e consulte os setores e colaboradores. Cadastre a rotina **Abertura da recepção**, com instrução, horário 07:00, Ana como responsável e dois dias da semana.
+1. Entre como gestora e consulte os setores e colaboradores. Cadastre a rotina **Abertura da recepção** com instrução e horário 07:00. Selecione repetição semanal, marque segunda e quarta, escolha Ana como responsável padrão e selecione Bia para quarta.
 2. No calendário mensal, filtre por setor e responsável. Selecione uma das datas programadas para abrir o quadro.
 3. Em uma segunda sessão, entre como Ana. Abra a mesma data em largura de celular. Registre um impedimento com o motivo **Chave da recepção indisponível**.
 4. Na sessão da gestora, acompanhe a atualização automática em até um minuto. Como Ana, conclua a atividade. Confira no histórico autor, horário, motivo e sequência das transições.

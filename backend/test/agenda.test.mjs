@@ -93,7 +93,7 @@ test("Fluxo do piloto com sessões concorrentes e isolamento por organização",
     },
     201,
   );
-  await manager(
+  const bia = await manager(
     "POST",
     "/users",
     {
@@ -189,6 +189,22 @@ test("Fluxo do piloto com sessões concorrentes e isolamento por organização",
   );
   await manager("DELETE", "/routines/" + routine.id, undefined, 204);
   assert.equal((await manager("GET", period)).length, 1);
+  const scale = await manager("POST", "/routines", {
+    ...config, weekdayAssignees: {3: bia.id},
+  }, 201);
+  const own = (rows) => rows.filter((row) => row.routineId === scale.id);
+  const allDays = own(await manager("GET", period));
+  const anaDays = own(await ana("GET", period));
+  const biaDays = own(await other("GET", period));
+  assert.ok(anaDays.length && biaDays.length);
+  assert.equal(anaDays.length + biaDays.length, allDays.length);
+  assert.ok(anaDays.every(row => new Date(row.date + "T12:00:00Z").getUTCDay() === 1));
+  assert.ok(biaDays.every(row => new Date(row.date + "T12:00:00Z").getUTCDay() === 3));
+  await ana("GET", "/occurrences/" + biaDays[0].id + "/history", undefined, 404);
+  await manager("PUT", "/routines/" + scale.id, {
+    ...config, weekdayAssignees: {1: bia.id},
+  });
+  assert.equal(own(await other("GET", period))[0].date, anaDays[0].date);
   await manager(
     "POST",
     "/users/" + account.id + "/reset",

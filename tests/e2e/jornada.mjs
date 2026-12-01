@@ -39,16 +39,18 @@ try {
   await form.getByLabel('Título').fill(title);
   await form.getByLabel('Instrução').fill('Conferir balcão de atendimento');
   await form.getByLabel('Setor').selectOption({label:'Recepção'});
-  await form.getByLabel('Responsável').selectOption({label:'Ana'});
   await form.getByLabel('Repetição').selectOption({label:'Semanal'});
+  await form.getByLabel('Responsável padrão').selectOption({label:'Ana'});
   await form.getByLabel('Data inicial').fill(date);
   await form.getByLabel('Horário').fill('07:00');
   for(const index of [day,(day+2)%7]){
     const button=form.locator('fieldset button').nth(index);
     if(await button.getAttribute('aria-pressed')!=='true')await button.click();
   }
+  await form.locator('select[name="assignee-'+((day+2)%7)+'"]').selectOption({label:'Bia'});
   await form.getByRole('button',{name:'Salvar'}).click();
-  await dashboard.getByRole('heading',{name:title}).waitFor();
+  const routine = dashboard.locator('article').filter({hasText:title});
+  await routine.getByText(/Bia/).waitFor();
   await dashboard.getByRole('link',{name:'Calendário'}).click();
   console.log('Navegação da gestão:',new URL(dashboard.url()).hash);
   await dashboard.getByRole('heading',{name:'Calendário mensal'}).waitFor();

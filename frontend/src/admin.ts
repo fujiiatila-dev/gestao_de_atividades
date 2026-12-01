@@ -12,6 +12,7 @@ const fresh = (): Routine => ({
   time: '07:00',
   startDate: today(),
   weekdays: [],
+  weekdayAssignees: {},
   active: true,
 });
 @Component({
@@ -87,7 +88,7 @@ export class AdminComponent implements OnChanges {
     this.email = '';
     this.role = 'collaborator';
     this.password = '';
-    this.r = r ? { ...r, weekdays: [...r.weekdays] } : fresh();
+    this.r = r ? { ...r, weekdays: [...r.weekdays], weekdayAssignees: { ...r.weekdayAssignees } } : fresh();
     this.weekly = !!this.r.weekdays.length;
     this.form = this.page;
   }
@@ -117,8 +118,8 @@ export class AdminComponent implements OnChanges {
   }
   pattern(r: Routine) {
     return r.weekdays.length
-      ? r.weekdays.map((i) => this.days[i]).join(', ')
-      : r.startDate.split('-').reverse().join('/');
+      ? r.weekdays.map((i) => this.days[i] + ': ' + this.person(r.weekdayAssignees?.[i] || r.assigneeId)).join(' · ')
+      : r.startDate.split('-').reverse().join('/') + ' · ' + this.person(r.assigneeId);
   }
   async save() {
     if (this.busy) return;
@@ -155,6 +156,11 @@ export class AdminComponent implements OnChanges {
             assigneeId: r.assigneeId,
             sectorId: r.sectorId,
             weekdays: this.weekly ? r.weekdays : [],
+            weekdayAssignees: Object.fromEntries(
+              (this.weekly ? r.weekdays : [])
+                .filter((day) => r.weekdayAssignees[day])
+                .map((day) => [day, r.weekdayAssignees[day]]),
+            ),
           };
           await api(
             r.id ? 'routines/' + r.id : 'routines',

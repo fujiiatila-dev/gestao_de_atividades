@@ -25,8 +25,12 @@ const routine = z.object({
     .array(z.number().int().min(0).max(6))
     .max(7)
     .transform((v) => [...new Set(v)].sort()),
-});
-const fields = `id,title,instruction,sector_id AS "sectorId",assignee_id AS "assigneeId",to_char(time,'HH24:MI') AS time,start_date::text AS "startDate",weekdays,active`;
+  weekdayAssignees: z.record(z.string().regex(/^[0-6]$/), z.uuid()).default({}),
+}).refine(
+  (r) => Object.keys(r.weekdayAssignees).every((key) => r.weekdays.includes(Number(key))),
+  'Escolha responsáveis apenas para dias programados',
+);
+const fields = `id,title,instruction,sector_id AS "sectorId",assignee_id AS "assigneeId",to_char(time,'HH24:MI') AS time,start_date::text AS "startDate",weekdays,weekday_assignees AS "weekdayAssignees",active`;
 const today = "(now() AT TIME ZONE 'America/Sao_Paulo')::date";
 const snapshot = `SELECT o.id,o.routine_id AS "routineId",o.date::text AS date,o.title,o.instruction,
  o.sector_id AS "sectorId",s.name AS "sectorName",o.assignee_id AS "assigneeId",u.name AS "assigneeName",
@@ -42,7 +46,8 @@ async function materialize(
 ) {
   await db.query(
     `INSERT INTO occurrences(org,routine_id,date,title,instruction,sector_id,assignee_id,time)
-    SELECT r.org,r.id,d::date,r.title,r.instruction,r.sector_id,r.assignee_id,r.time FROM routines r
+    SELECT r.org,r.id,d::date,r.title,r.instruction,r.sector_id,
+    coalesce((r.weekday_assignees->>(extract(dow FROM d)::int::text))::uuid,r.assignee_id),r.time FROM routines r
     CROSS JOIN LATERAL generate_series(greatest($2::date,r.start_date,r.effective_from)::timestamp,
     (CASE WHEN cardinality(r.weekdays)=0 THEN least($3::date,r.start_date) ELSE $3::date END)::timestamp,interval '1 day') d
     WHERE r.org=$1 AND r.active AND ($4::uuid IS NULL OR r.id=$4) AND
@@ -76,13 +81,14 @@ async function checkReferences(
   db: Client,
   org: string,
   sector: string,
-  user: string,
+  users: string[],
 ) {
+  const uniqueUsers = [...new Set(users.map((user) => user.toLowerCase()))];
   const valid = await db.query(
-    'SELECT 1 FROM sectors s,users u WHERE s.org=$1 AND s.id=$2 AND u.org=$1 AND u.id=$3',
-    [org, sector, user],
+    'SELECT u.id FROM sectors s,users u WHERE s.org=$1 AND s.id=$2 AND u.org=$1 AND u.id=ANY($3::uuid[])',
+    [org, sector, uniqueUsers],
   );
-  if (!valid.rowCount) throw new Fault(400, 'Setor ou responsável inválido');
+  if (valid.rowCount !== uniqueUsers.length) throw new Fault(400, 'Setor ou responsável inválido');
 }
 export const agenda = Router();
 agenda.use('/routines', manager);
@@ -100,11 +106,11 @@ agenda.post('/routines', async (req, res) => {
   const r = routine.parse(req.body);
   const result = await transaction(async (db) => {
     await lockOrganization(db, req.user.org);
-    await checkReferences(db, req.user.org, r.sectorId, r.assigneeId);
+    await checkReferences(db, req.user.org, r.sectorId, [r.assigneeId, ...Object.values(r.weekdayAssignees)]);
     return (
       await db.query(
-        `INSERT INTO routines(org,title,instruction,sector_id,assignee_id,time,start_date,weekdays)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING ` + fields,
+        `INSERT INTO routines(org,title,instruction,sector_id,assignee_id,time,start_date,weekdays,weekday_assignees)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING ` + fields,
         [
           req.user.org,
           r.title,
@@ -114,6 +120,7 @@ agenda.post('/routines', async (req, res) => {
           r.time,
           r.startDate,
           r.weekdays,
+          r.weekdayAssignees,
         ],
       )
     ).rows[0];
@@ -139,7 +146,7 @@ agenda.put('/routines/:id', async (req, res) => {
   const r = routine.parse(req.body);
   const result = await transaction(async (db) => {
     await archivePending(db, req.user.org, id);
-    await checkReferences(db, req.user.org, r.sectorId, r.assigneeId);
+    await checkReferences(db, req.user.org, r.sectorId, [r.assigneeId, ...Object.values(r.weekdayAssignees)]);
     // Prevent the revised rule from adding previously unscheduled dates in the past.
     await db.query(
       'UPDATE routines SET effective_from=' + today + '+1 WHERE id=$1',
@@ -147,7 +154,7 @@ agenda.put('/routines/:id', async (req, res) => {
     );
     return (
       await db.query(
-        `UPDATE routines SET title=$3,instruction=$4,sector_id=$5,assignee_id=$6,time=$7,start_date=$8,weekdays=$9
+        `UPDATE routines SET title=$3,instruction=$4,sector_id=$5,assignee_id=$6,time=$7,start_date=$8,weekdays=$9,weekday_assignees=$10
       WHERE org=$1 AND id=$2 RETURNING ` + fields,
         [
           req.user.org,
@@ -159,6 +166,7 @@ agenda.put('/routines/:id', async (req, res) => {
           r.time,
           r.startDate,
           r.weekdays,
+          r.weekdayAssignees,
         ],
       )
     ).rows[0];

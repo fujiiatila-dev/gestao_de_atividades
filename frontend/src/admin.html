@@ -13,8 +13,7 @@
     <div>
       <h3>{{row.title}}</h3>
       <p>
-        {{row.time}} · {{pattern(row)}} · {{sector(row.sectorId)}} ·
-        {{person(row.assigneeId)}}
+        {{row.time}} · {{pattern(row)}} · {{sector(row.sectorId)}}
       </p>
     </div>
     @if(row.active){
@@ -80,7 +79,7 @@
             }
           </select></label
         ><label
-          >Responsável<select
+          >{{weekly ? 'Responsável padrão' : 'Responsável'}}<select
             required
             name="assignee"
             [(ngModel)]="r.assigneeId"
@@ -121,6 +120,20 @@
             {{d}}</button
           >}
         </div>
+        @if(r.weekdays.length){
+        <div class="pair">
+          @for(i of r.weekdays;track i){
+          <label>Responsável em {{days[i]}}
+            <select [name]="'assignee-' + i" [(ngModel)]="r.weekdayAssignees[i]">
+              <option [ngValue]="undefined">Usar responsável padrão</option>
+              @for(u of users;track u.id){
+              <option [ngValue]="u.id">{{u.name}}</option>
+              }
+            </select>
+          </label>
+          }
+        </div>
+        }
       </fieldset>
       }} @else{@if(form!=='reset'){<label
         >Nome<input name="name" [(ngModel)]="name" required /></label

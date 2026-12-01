@@ -19,6 +19,7 @@ export interface Routine {
   time: string;
   startDate: string;
   weekdays: number[];
+  weekdayAssignees: Partial<Record<number, string>>;
   active: boolean;
 }
 export type Status = 'pending' | 'blocked' | 'done';
